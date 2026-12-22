@@ -65,7 +65,6 @@ Tester --> Generator REST API
 Tester --> Ingestor REST API
 Tester --> InfraGate REST API
 ```
-```
 
 ### Goals
 
