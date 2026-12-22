@@ -644,8 +644,8 @@ Tester coordinates the following operations:
 8. Verify successful publication and the acknowledged event count.
 9. Wait five minutes for event processing to complete.
 10. Disable Ingestor consumption and ensure data is stable.
-11. Prepare the InfraGate Kafka and MinIO indexes sequentially.
-12. Wait for each preparation to reach `READY`.
+11. Prepare the InfraGate Kafka index and wait until its status is `READY`.
+12. Prepare the InfraGate MinIO index and wait until its status is `READY`.
 13. Retrieve expected event identifiers and original payloads from Generator.
 14. Validate Kafka and MinIO identifiers and payloads through InfraGate.
 15. Validate Ingestor processing results.
