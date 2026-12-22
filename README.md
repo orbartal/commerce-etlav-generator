@@ -727,15 +727,20 @@ The Java application validates the database schema and registered scenarios at s
 
 ### Docker Compose
 
-The initial end-to-end environment will include:
+The initial event-processing E2E environment requires:
 
 - Generator
-- PostgreSQL
 - Kafka
 - Ingestor
 - MinIO
 - Tester
-- Cleaner
+- InfraGate
+- PostgreSQL for Generator, Tester, and InfraGate
+- Required infrastructure initialization
+
+The Docker Compose environment is managed by the CommerceETLAV Manager repository.
+
+This list describes the first event-processing subsystem, not the complete CommerceETLAV deployment.
 
 Scenario metadata and Python script directories are mounted into Generator. \
 PostgreSQL uses persistent storage that remains after docker restart. \ 
