@@ -326,16 +326,38 @@ The request UUID appears in application logs and API responses.
 
 ### Pagination
 
-List endpoints support standard zero-based page-number pagination.
+List endpoints support zero-based page-number pagination.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `page` | `0` | Zero-based page number |
+| `index` | `0` | Zero-based page number |
 | `size` | `10` | Maximum items returned per page |
 
-Pagination must preserve deterministic ordering. \
-Scenario lists are ordered consistently. Event lists are ordered by `event_index`. \
-Paginated responses include the returned items and pagination metadata, including total item count.
+The maximum supported page size is 1000.
+
+Pagination must preserve deterministic ordering.
+
+Scenario lists are ordered by scenario UUID. Event lists are ordered by `event_index`.
+
+All paginated responses use the following structure:
+
+```json
+{
+  "requestId": "a7f00000-0000-4000-8000-000000000001",
+  "index": 0,
+  "size": 10,
+  "totalCount": 0,
+  "responseCount": 0,
+  "items": []
+}
+```
+
+- `totalCount`: Total number of matching results across all pages.
+- `responseCount`: Number of items returned in the current response.
+
+A page beyond the last result returns HTTP 200 with an empty items array.
+
+Invalid pagination parameters return HTTP 400.
 
 ### List Scenarios
 
