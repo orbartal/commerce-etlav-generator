@@ -326,6 +326,7 @@ The request UUID appears in application logs and API responses.
 | GET | `/api/v1/scenarios/{scenarioId}/events` | List ordered event UUIDs |
 | GET | `/api/v1/scenarios/{scenarioId}/events/{eventId}` | Get one complete original event |
 | POST | `/api/v1/scenarios/{scenarioId}/publish` | Publish all scenario events to Kafka |
+| POST | `/api/v1/config/publisher/enable` | Enable or disable Generator event publication |
 
 ### Pagination
 
