@@ -170,6 +170,10 @@ Scenario IDs, event IDs, and dataset IDs are immutable UUIDs. \
 Business identifiers are strings, as defined in the shared Event Model. \
 Each scenario has one fixed `datasetId`. \
 Every original event has a globally unique `eventId` and a unique `eventSequence` within its dataset. \
+Python generates a random UUIDv4 for each original event during scenario initialization. \
+The event UUID is stored in PostgreSQL and reused by the Java application across all publications. \
+Generator never generates a new event UUID during publication.
+
 Generator initializes the original event timestamps:
 
 - `occurredAt`
