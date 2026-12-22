@@ -635,14 +635,23 @@ Infrastructure operations are defined in the
 
 Tester coordinates the following operations:
 
-1. Explicitly invoke Cleaner to remove transient pipeline data.
-2. Use Cleaner validation APIs to confirm the required services are clean.
-3. Select a ready Generator scenario.
-4. Trigger synchronous scenario publication.
-5. Wait for the expected events to become available in MinIO.
-6. Retrieve expected event information using Generator REST APIs.
-7. Compare persisted events against the original Generator events.
-8. Report the test result.
+1. Select a ready Generator scenario and obtain its dataset ID.
+2. Ensure Generator is not publishing events.
+3. Disable Ingestor consumption if necessary and reset its operational data.
+4. Clean Kafka and the selected MinIO dataset through InfraGate.
+5. Verify that the test environment is clean.
+6. Enable Ingestor consumption.
+7. Trigger synchronous Generator scenario publication.
+8. Verify successful publication and the acknowledged event count.
+9. Wait five minutes for event processing to complete.
+10. Disable Ingestor consumption and ensure data is stable.
+11. Prepare the InfraGate Kafka and MinIO indexes sequentially.
+12. Wait for each preparation to reach `READY`.
+13. Retrieve expected event identifiers and original payloads from Generator.
+14. Validate Kafka and MinIO identifiers and payloads through InfraGate.
+15. Validate Ingestor processing results.
+16. Execute test teardown and preserve test data.
+17. Generate the final test report.
 
 ### Validation
 
