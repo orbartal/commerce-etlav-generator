@@ -554,7 +554,7 @@ Configuration includes:
 
 - PostgreSQL connection settings.
 - Kafka bootstrap servers.
-- Kafka output topic.
+- Kafka output topic (MVP default: `stores.commerce.events`).
 - REST server port.
 - Registered scenario UUID list.
 - Scenario metadata directory.
@@ -607,19 +607,29 @@ Missing generated event data does not prevent startup. Such scenarios remain una
 
 Generator is validated through the external `commerce-etlav-tester` microservice.
 
-The initial end-to-end pipeline is:
+The first event-processing E2E test uses the following REST interactions:
 
 ```text
 Tester
   |
-  +--> Cleaner
-  |
-  +--> Generator --> Kafka --> Ingestor --> MinIO
-  |
   +--> Generator REST API
   |
-  +--> MinIO REST API
+  +--> Ingestor REST API
+  |
+  +--> InfraGate REST API
+          |
+          +--> Kafka
+          |
+          +--> MinIO
 ```
+
+Tester does not communicate directly with Kafka or MinIO.
+
+The authoritative test scenario is defined in the
+[Tester README](https://github.com/orbartal/commerce-etlav-tester/blob/main/README.md).
+
+Infrastructure operations are defined in the
+[InfraGate README](https://github.com/orbartal/commerce-etlav-infra-gateway/blob/main/README.md).
 
 ### Test Execution
 
