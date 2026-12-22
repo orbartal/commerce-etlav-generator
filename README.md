@@ -685,9 +685,10 @@ The next test performs cleanup during its setup phase.
 
 ### Failure Investigation
 
-If a test fails, Tester stops and reports the failure. \
+If a test fails, Tester stops the remaining normal test steps and executes best-effort teardown. \
+Teardown preserves available test data and diagnostic information. \
 **Cleanup must not run automatically after failure.** \
-The developer must be able to inspect Kafka, Ingestor, MinIO, and other relevant state before explicitly requesting cleanup. \
+The developer can inspect Kafka, Ingestor, MinIO, logs, and other relevant state before the next test. \
 The MVP supports one test at a time.
 
 ## 11. Development and Deployment
