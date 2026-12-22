@@ -167,11 +167,22 @@ The MVP supports:
 6. `DELIVERED`
 7. `SESSION_END`
 
-All entity identifiers use immutable UUIDs.
+Scenario IDs, event IDs, and dataset IDs are immutable UUIDs. \
+Business identifiers are strings, as defined in the shared Event Model. \
+Each scenario has one fixed `datasetId`. \
+Every original event has a globally unique `eventId` and a unique `eventSequence` within its dataset. \
+Generator initializes the original event timestamps:
 
-Each scenario has one fixed `datasetId`. Events contain their original UUIDs, business data, timestamps, and sequence numbers. \
-Event content and ordering remain unchanged across repeated publications. \
-The original event data is deterministic. Kafka metadata and downstream processing metadata may differ between executions.
+- `occurredAt`
+- `recordedAt`
+- `publishedAt`
+- `receivedAt`
+
+All original event fields remain unchanged across repeated publications.
+
+Generator produces unique logical events, although Kafka may contain repeated records with the same `eventId`.
+
+Kafka transport metadata and Ingestor processing metadata are independent of the original event content.
 
 ### Retail Clients
 
