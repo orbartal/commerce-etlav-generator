@@ -674,12 +674,14 @@ Tester compares the original Generator event with the `payload` field returned b
 
 Kafka transport metadata and Ingestor processing metadata are excluded from original payload equality.
 
-### Cleaner Responsibilities
+### Cleanup Responsibilities
 
-`commerce-etlav-cleaner` is a separate microservice. \
-It provides cleanup and validation APIs for individual pipeline services and data types, including Kafka, Ingestor, and MinIO. \
-Cleaner never deletes Generator's PostgreSQL scenarios or events. \
-Generator's source data persists across tests.
+Tester coordinates cleanup through the REST APIs of Ingestor and InfraGate. \
+InfraGate is responsible for Kafka and MinIO cleanup and inspection. \
+Ingestor is responsible for resetting its own in-memory event registry, counters, and timestamps. \
+Generator's persistent scenario data remains unchanged. \
+Automatic cleanup after test completion is not performed. \
+The next test performs cleanup during its setup phase.
 
 ### Failure Investigation
 
