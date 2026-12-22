@@ -186,13 +186,14 @@ Kafka transport metadata and Ingestor processing metadata are independent of the
 
 ### Retail Clients
 
-Retail clients are predefined in configuration and have immutable UUIDs. \
+Retail clients are predefined in configuration and have immutable string identifiers. \
 The MVP does not support dynamic client registration, authentication, or authorization.
 
 ## 4. PostgreSQL Storage
 
 Generator uses PostgreSQL to store scenario metadata and original events. \
-PostgreSQL data persists between tests and is never deleted by Cleaner.
+Generator's PostgreSQL scenario data and original events persist between tests. \
+Tester and InfraGate must not delete or modify Generator's persistent scenario data during test cleanup.
 
 ### Scenario Table
 
@@ -205,7 +206,8 @@ PostgreSQL data persists between tests and is never deleted by Cleaner.
 | `is_ready` | BOOLEAN | Indicates successful event initialization |
 | `event_count` | BIGINT | Number of initialized events |
 
-Scenario UUID and name must be unique. A scenario is available for publication only when `is_ready = true`.
+Scenario UUID, scenario name, and dataset UUID must each be unique. \
+A scenario is available for publication only when `is_ready = true`.
 
 ### Event Table
 
@@ -223,7 +225,13 @@ Required constraints:
 - Unique `(scenario_id, event_index)`.
 - Foreign key from `event.scenario_id` to `scenario.id`.
 
-The database `event_index` starts at zero. The event's `eventSequence` starts at one.
+The database `event_index` starts at zero.
+
+The original event's `eventSequence` starts at one.
+
+The relationship is:
+
+`eventSequence = event_index + 1`
 
 ### Storage Abstraction
 
