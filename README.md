@@ -412,11 +412,57 @@ The response body contains only the original event payload. \
 The request ID is returned separately in the `X-Request-Id` HTTP response header. \
 An unknown scenario or event returns HTTP 404.
 
+### Enable or Disable Publication
+
+`POST /api/v1/config/publisher/enable`
+
+Request body:
+
+```json
+{
+  "enable": false
+}
+```
+
+The `enable` field is a required boolean.
+
+Generator starts with publication disabled.
+
+| Operation | Behavior |
+| --- | --- |
+| Enable | Allow new publication requests. |
+| Enable when already enabled | Return success without changing the active publication. |
+| Disable while idle | Prevent new publication requests. |
+| Disable while publishing | Finish the current event and terminate the remaining publication. |
+| Disable when already disabled | Return success without additional side effects. |
+
+Disabling prevents Generator from starting the publication of additional events.
+
+The disable request returns HTTP 200 only after the active publication has terminated.
+
+Concurrent enable and disable requests are serialized.
+
+The MVP does not support resuming terminated publications.
+Enabling publication again does not resume or automatically start a publication.
+
+A new publication request starts from the first event of its scenario.
+
+Successful response:
+
+```json
+{
+  "requestId": "a7f00000-0000-4000-8000-000000000001",
+  "enable": false
+}
+```
+
 ### Publish Scenario
 
 `POST /api/v1/scenarios/{scenarioId}/publish`
 
 Publishes every event belonging to the scenario. \
+Publication must be enabled before invoking this API. \
+Publication requests received while publication is disabled return HTTP 409 Conflict. \
 The request optionally specifies `eventsPerSecond`. \
 The default publication rate is one event per second. The value must remain within configured minimum and maximum limits. \
 The MVP does not support publishing only part of a scenario.
@@ -431,12 +477,17 @@ A successful response contains:
 |---|---|
 | `requestId` | UUID identifying this REST request |
 | `scenarioId` | UUID of the published scenario |
-| `status` | `COMPLETED` |
+| `status` | `COMPLETED` or `STOPPED` |
 | `publishedEventCount` | Number of successfully acknowledged events |
 | `comment` | Additional information |
 
 `COMPLETED` means Generator finished publishing to Kafka. \
 It does not mean Ingestor processed the events or MinIO persisted them. \
+
+`STOPPED` indicates that publication was terminated by an explicit disable request. \
+Both `COMPLETED` and `STOPPED` return HTTP 200. \
+The `publishedEventCount` contains the number of successfully acknowledged events. \
+A stopped publication is not considered a successfully completed scenario.
 
 ### Publication Failure
 
@@ -452,7 +503,9 @@ The failure response includes:
 - Standard error details.
 
 Events already acknowledged by Kafka are not rolled back. \
-The MVP does not implement automatic retries, cancellation, or recovery.
+The MVP does not implement automatic retries, cancellation, or recovery. \
+The MVP does not implement automatic retries, pause and resume, or automatic recovery. \
+An active publication can be terminated through the publisher enable/disable API.
 
 ## 7. Kafka Publication
 
