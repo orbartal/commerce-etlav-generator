@@ -326,7 +326,8 @@ The request UUID appears in application logs and API responses.
 | GET | `/api/v1/scenarios/{scenarioId}/events` | List ordered event UUIDs |
 | GET | `/api/v1/scenarios/{scenarioId}/events/{eventId}` | Get one complete original event |
 | POST | `/api/v1/scenarios/{scenarioId}/publish` | Publish all scenario events to Kafka |
-| POST | `/api/v1/config/publisher/enable` | Enable or disable Generator event publication |
+| GET | `/api/v1/settings` | Get current runtime settings |
+| POST | `/api/v1/settings/publisher/enable` | Enable or disable Generator event publication |
 
 ### Pagination
 
@@ -412,9 +413,28 @@ The response body contains only the original event payload. \
 The request ID is returned separately in the `X-Request-Id` HTTP response header. \
 An unknown scenario or event returns HTTP 404.
 
+### Get Settings
+
+`GET /api/v1/settings`
+
+Returns all current runtime settings.
+
+Response:
+
+```json
+{
+  "requestId": "a7f00000-0000-4000-8000-000000000001",
+  "publisher": {
+    "enable": false
+  }
+}
+```
+
+The MVP returns all runtime settings without filtering.
+
 ### Enable or Disable Publication
 
-`POST /api/v1/config/publisher/enable`
+`POST /api/v1/settings/publisher/enable`
 
 Request body:
 
@@ -447,14 +467,11 @@ Enabling publication again does not resume or automatically start a publication.
 
 A new publication request starts from the first event of its scenario.
 
-Successful response:
+Successful requests return HTTP 200 with an empty response body.
 
-```json
-{
-  "requestId": "a7f00000-0000-4000-8000-000000000001",
-  "enable": false
-}
-```
+The request ID is returned in the `X-Request-Id` HTTP response header.
+
+Use `GET /api/v1/settings` to retrieve the current settings.
 
 ### Publish Scenario
 
@@ -835,6 +852,8 @@ Possible future capabilities include:
 - Authentication, authorization, and production security.
 - Shared Java exception libraries.
 - Database migrations using Flyway or Liquibase.
+- Filtering runtime settings by component, publisher, or publication task.
+- Runtime settings for individual publication tasks.
 
 These capabilities are outside the MVP unless explicitly introduced in a later iteration.
 
