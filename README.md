@@ -465,7 +465,7 @@ Publication must be enabled before invoking this API. \
 Publication requests received while publication is disabled return HTTP 409 Conflict. \
 The request optionally specifies `eventsPerSecond`. \
 The default publication rate is one event per second. The value must remain within configured minimum and maximum limits. \
-The MVP does not support publishing only part of a scenario.
+The MVP does not support requesting publication of only part of a scenario.
 
 ### Publication Response
 
@@ -503,7 +503,6 @@ The failure response includes:
 - Standard error details.
 
 Events already acknowledged by Kafka are not rolled back. \
-The MVP does not implement automatic retries, cancellation, or recovery. \
 The MVP does not implement automatic retries, pause and resume, or automatic recovery. \
 An active publication can be terminated through the publisher enable/disable API.
 
@@ -700,7 +699,7 @@ Tester coordinates the following operations:
 6. Enable Ingestor consumption.
 7. Enable Generator publication.
 8. Trigger synchronous Generator scenario publication.
-9. Verify successful publication and the acknowledged event count.
+9. Verify publication status is `COMPLETED` and the acknowledged event count equals the expected scenario event count.
 10. Disable Generator publication.
 11. Wait five minutes for event processing.
 12. Disable Ingestor consumption and ensure data is stable.
