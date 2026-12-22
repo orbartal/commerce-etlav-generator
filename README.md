@@ -781,6 +781,6 @@ These capabilities are outside the MVP unless explicitly introduced in a later i
 
 ### Related Microservices
 
-- `commerce-etlav-ingestor` — Consumes Kafka events and persists raw data to MinIO.
-- `commerce-etlav-tester` — Coordinates and validates end-to-end tests.
-- `commerce-etlav-cleaner` — Cleans and validates transient pipeline state.
+- [Ingestor](https://github.com/orbartal/commerce-etlav-ingestor) — Consumes Kafka events and persists raw data to MinIO.
+- [Tester](https://github.com/orbartal/commerce-etlav-tester) — Coordinates and validates end-to-end tests.
+- [InfraGate](https://github.com/orbartal/commerce-etlav-infra-gateway) — Provides Kafka and MinIO cleanup and inspection APIs.
