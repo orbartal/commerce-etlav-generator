@@ -657,15 +657,22 @@ Tester coordinates the following operations:
 
 Tests verify:
 
-- Expected event count.
-- Event UUIDs and ordering.
-- Required event fields.
-- Event data consistency.
-- Business relationships.
-- Successful persistence to MinIO.
+- Expected logical event count.
+- Expected event identifiers.
+- Event sequence and Kafka record ordering.
+- Required event fields and business relationships.
+- Original event payload equality across Generator, Kafka, and MinIO.
+- Expected Kafka duplicate record counts.
+- MinIO object uniqueness.
+- Ingestor processing status, event identifiers, and counters.
 
-The comparison focuses on the original event data. \
-Kafka metadata and downstream processing metadata may differ between runs.
+Kafka may contain multiple records with the same event ID.
+
+MinIO stores one object per dataset ID and event ID pair.
+
+Tester compares the original Generator event with the `payload` field returned by both InfraGate adapters.
+
+Kafka transport metadata and Ingestor processing metadata are excluded from original payload equality.
 
 ### Cleaner Responsibilities
 
