@@ -47,18 +47,24 @@ and more details in section [Architecture: Diagram 2.8](https://github.com/orbar
 Generator microservice is inside group 'Data Generation and Ingestion' (left-middle of the entire diagram).
 
 ### Test Data Generation and Ingestion
-The Tester initiates each test, validates the initial and final states, and resets the data. \
-The Tester uses the Generator to create and publish data to Kafka. \
-The Ingestor consumes data from Kafka and writes it to MinIO. \
-The Tester validates the data in MinIO based on the scenario triggered by the Generator. \
-The Tester uses the Cleaner microservice before each test to delete all data from Kafka, the Ingestor and MinIO. \
-The Tester preserves the post test data to enable Developers to investigate potential failures. \
-A post-test data cleanup requires an explicit, manual call to the Cleaner API.
+
+Tester coordinates the complete test lifecycle. \
+Tester uses Generator to publish predefined scenario events to Kafka. \
+Ingestor consumes events from Kafka and persists them in MinIO. \
+Tester uses InfraGate to clean, inspect, and validate Kafka and MinIO data. \
+Tester uses Ingestor REST APIs to control consumption, reset operational data, and validate processing results. \
+Test data is preserved after test completion for investigation.
 
 ```text
-Tester --> Cleaner (delete data from three services)
-  ↓          ↓           ↓             ↓
 Generator --> Kafka --> Ingestor --> MinIO
+                ^                      ^
+                |                      |
+                +------ InfraGate -----+
+
+Tester --> Generator REST API
+Tester --> Ingestor REST API
+Tester --> InfraGate REST API
+```
 ```
 
 ### Goals
