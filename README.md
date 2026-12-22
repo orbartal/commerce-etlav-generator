@@ -693,22 +693,24 @@ Infrastructure operations are defined in the
 Tester coordinates the following operations:
 
 1. Select a ready Generator scenario and obtain its dataset ID.
-2. Ensure Generator is not publishing events.
+2. Disable Generator publication.
 3. Disable Ingestor consumption if necessary and reset its operational data.
 4. Clean Kafka and the selected MinIO dataset through InfraGate.
 5. Verify that the test environment is clean.
 6. Enable Ingestor consumption.
-7. Trigger synchronous Generator scenario publication.
-8. Verify successful publication and the acknowledged event count.
-9. Wait five minutes for event processing to complete.
-10. Disable Ingestor consumption and ensure data is stable.
-11. Prepare the InfraGate Kafka index and wait until its status is `READY`.
-12. Prepare the InfraGate MinIO index and wait until its status is `READY`.
-13. Retrieve expected event identifiers and original payloads from Generator.
-14. Validate Kafka and MinIO identifiers and payloads through InfraGate.
-15. Validate Ingestor processing results.
-16. Execute test teardown and preserve test data.
-17. Generate the final test report.
+7. Enable Generator publication.
+8. Trigger synchronous Generator scenario publication.
+9. Verify successful publication and the acknowledged event count.
+10. Disable Generator publication.
+11. Wait five minutes for event processing.
+12. Disable Ingestor consumption and ensure data is stable.
+13. Prepare the InfraGate Kafka index and wait until its status is `READY`.
+14. Prepare the InfraGate MinIO index and wait until its status is `READY`.
+15. Retrieve expected event identifiers and original payloads from Generator.
+16. Validate Kafka and MinIO identifiers and payloads through InfraGate.
+17. Validate Ingestor processing results.
+18. Execute test teardown and preserve test data.
+19. Generate the final test report.
 
 ### Validation
 
@@ -743,6 +745,11 @@ The next test performs cleanup during its setup phase.
 ### Failure Investigation
 
 If a test fails, Tester stops the remaining normal test steps and executes best-effort teardown. \
+Tester disables Generator publication and Ingestor consumption during teardown. \
+A publication request timeout does not guarantee that Generator has stopped publishing. \
+Tester must confirm that publication has been disabled before performing infrastructure cleanup or preparation. \
+Any failure to disable publication must be recorded in the test report. \
+
 Teardown preserves available test data and diagnostic information. \
 **Cleanup must not run automatically after failure.** \
 The developer can inspect Kafka, Ingestor, MinIO, logs, and other relevant state before the next test. \
@@ -812,7 +819,10 @@ Possible future capabilities include:
 
 - Asynchronous publication tasks with task UUIDs.
 - Task status, progress, results, and logs.
-- Task cancellation and pause/resume.
+- Publication task cancellation, pause, and resume.
+- Multiple publishers associated with different Kafka topics.
+- Publication control for individual publishers or all publishers.
+- Extension of the publisher enable/disable API with additional control fields.
 - Polling APIs and push notifications using WebSocket or pub/sub.
 - Kafka retries and failure recovery.
 - Higher-throughput asynchronous publication.
