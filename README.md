@@ -151,8 +151,12 @@ Unregistered files and scripts are ignored.
 
 ### Event Model
 
-Generated events follow the shared CommerceETLAV Business Model and Event Model.
+Generated events follow the shared CommerceETLAV specifications:
 
+- [Business Model](https://github.com/orbartal/commerce-etlav-manager/blob/main/docs/business.md)
+- [Event Model](https://github.com/orbartal/commerce-etlav-manager/blob/main/docs/events.md)
+
+The Event Model defines the authoritative original event JSON schema.
 The MVP supports:
 
 1. `SESSION_START`
