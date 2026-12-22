@@ -387,8 +387,16 @@ Returns all scenario metadata:
 
 `GET /api/v1/scenarios/{scenarioId}/events`
 
-Returns event UUIDs in scenario order, together with their zero-based event indexes. \
-Supports pagination.
+Returns original event identifiers in scenario order using the standard pagination contract.
+
+Each item contains:
+
+```json
+{
+  "eventId": "a7f00000-0000-4000-8000-000000000003",
+  "eventIndex": 2
+}
+```
 
 ### Get Event
 
