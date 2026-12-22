@@ -402,8 +402,11 @@ Each item contains:
 
 `GET /api/v1/scenarios/{scenarioId}/events/{eventId}`
 
-Returns the complete original event JSON stored in PostgreSQL. \
-The scenario UUID identifies the dataset to search.
+Returns the complete and unchanged original event JSON stored in PostgreSQL. \
+The scenario UUID identifies the scenario and its associated dataset. \
+The response body contains only the original event payload. \
+The request ID is returned separately in the `X-Request-Id` HTTP response header. \
+An unknown scenario or event returns HTTP 404.
 
 ### Publish Scenario
 
