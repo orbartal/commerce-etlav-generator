@@ -47,18 +47,23 @@ and more details in section [Architecture: Diagram 2.8](https://github.com/orbar
 Generator microservice is inside group 'Data Generation and Ingestion' (left-middle of the entire diagram).
 
 ### Test Data Generation and Ingestion
-The Tester initiates each test, validates the initial and final states, and resets the data. \
-The Tester uses the Generator to create and publish data to Kafka. \
-The Ingestor consumes data from Kafka and writes it to MinIO. \
-The Tester validates the data in MinIO based on the scenario triggered by the Generator. \
-The Tester uses the Cleaner microservice before each test to delete all data from Kafka, the Ingestor and MinIO. \
-The Tester preserves the post test data to enable Developers to investigate potential failures. \
-A post-test data cleanup requires an explicit, manual call to the Cleaner API.
+
+Tester coordinates the complete test lifecycle. \
+Tester uses Generator to publish predefined scenario events to Kafka. \
+Ingestor consumes events from Kafka and persists them in MinIO. \
+Tester uses InfraGate to clean, inspect, and validate Kafka and MinIO data. \
+Tester uses Ingestor REST APIs to control consumption, reset operational data, and validate processing results. \
+Test data is preserved after test completion for investigation.
 
 ```text
-Tester --> Cleaner (delete data from three services)
-  ↓          ↓           ↓             ↓
 Generator --> Kafka --> Ingestor --> MinIO
+                ^                      ^
+                |                      |
+                +------ InfraGate -----+
+
+Tester --> Generator REST API
+Tester --> Ingestor REST API
+Tester --> InfraGate REST API
 ```
 
 ### Goals
@@ -145,8 +150,12 @@ Unregistered files and scripts are ignored.
 
 ### Event Model
 
-Generated events follow the shared CommerceETLAV Business Model and Event Model.
+Generated events follow the shared CommerceETLAV specifications:
 
+- [Business Model](https://github.com/orbartal/commerce-etlav-manager/blob/main/docs/business.md)
+- [Event Model](https://github.com/orbartal/commerce-etlav-manager/blob/main/docs/events.md)
+
+The Event Model defines the authoritative original event JSON schema.
 The MVP supports:
 
 1. `SESSION_START`
@@ -157,21 +166,37 @@ The MVP supports:
 6. `DELIVERED`
 7. `SESSION_END`
 
-All entity identifiers use immutable UUIDs.
+Scenario IDs, event IDs, and dataset IDs are immutable UUIDs. \
+Business identifiers are strings, as defined in the shared Event Model. \
+Each scenario has one fixed `datasetId`. \
+Every original event has a globally unique `eventId` and a unique `eventSequence` within its dataset. \
+Python generates a random UUIDv4 for each original event during scenario initialization. \
+The event UUID is stored in PostgreSQL and reused by the Java application across all publications. \
+Generator never generates a new event UUID during publication.
 
-Each scenario has one fixed `datasetId`. Events contain their original UUIDs, business data, timestamps, and sequence numbers. \
-Event content and ordering remain unchanged across repeated publications. \
-The original event data is deterministic. Kafka metadata and downstream processing metadata may differ between executions.
+Generator initializes the original event timestamps:
+
+- `occurredAt`
+- `recordedAt`
+- `publishedAt`
+- `receivedAt`
+
+All original event fields remain unchanged across repeated publications.
+
+Generator produces unique logical events, although Kafka may contain repeated records with the same `eventId`.
+
+Kafka transport metadata and Ingestor processing metadata are independent of the original event content.
 
 ### Retail Clients
 
-Retail clients are predefined in configuration and have immutable UUIDs. \
+Retail clients are predefined in configuration and have immutable string identifiers. \
 The MVP does not support dynamic client registration, authentication, or authorization.
 
 ## 4. PostgreSQL Storage
 
 Generator uses PostgreSQL to store scenario metadata and original events. \
-PostgreSQL data persists between tests and is never deleted by Cleaner.
+Generator's PostgreSQL scenario data and original events persist between tests. \
+Tester and InfraGate must not delete or modify Generator's persistent scenario data during test cleanup.
 
 ### Scenario Table
 
@@ -184,7 +209,8 @@ PostgreSQL data persists between tests and is never deleted by Cleaner.
 | `is_ready` | BOOLEAN | Indicates successful event initialization |
 | `event_count` | BIGINT | Number of initialized events |
 
-Scenario UUID and name must be unique. A scenario is available for publication only when `is_ready = true`.
+Scenario UUID, scenario name, and dataset UUID must each be unique. \
+A scenario is available for publication only when `is_ready = true`.
 
 ### Event Table
 
@@ -202,7 +228,13 @@ Required constraints:
 - Unique `(scenario_id, event_index)`.
 - Foreign key from `event.scenario_id` to `scenario.id`.
 
-The database `event_index` starts at zero. The event's `eventSequence` starts at one.
+The database `event_index` starts at zero.
+
+The original event's `eventSequence` starts at one.
+
+The relationship is:
+
+`eventSequence = event_index + 1`
 
 ### Storage Abstraction
 
@@ -294,19 +326,43 @@ The request UUID appears in application logs and API responses.
 | GET | `/api/v1/scenarios/{scenarioId}/events` | List ordered event UUIDs |
 | GET | `/api/v1/scenarios/{scenarioId}/events/{eventId}` | Get one complete original event |
 | POST | `/api/v1/scenarios/{scenarioId}/publish` | Publish all scenario events to Kafka |
+| GET | `/api/v1/settings` | Get current runtime settings |
+| POST | `/api/v1/settings/publisher/enable` | Enable or disable Generator event publication |
 
 ### Pagination
 
-List endpoints support standard zero-based page-number pagination.
+List endpoints support zero-based page-number pagination.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `page` | `0` | Zero-based page number |
+| `index` | `0` | Zero-based page number |
 | `size` | `10` | Maximum items returned per page |
 
-Pagination must preserve deterministic ordering. \
-Scenario lists are ordered consistently. Event lists are ordered by `event_index`. \
-Paginated responses include the returned items and pagination metadata, including total item count.
+The maximum supported page size is 1000.
+
+Pagination must preserve deterministic ordering.
+
+Scenario lists are ordered by scenario UUID. Event lists are ordered by `event_index`.
+
+All paginated responses use the following structure:
+
+```json
+{
+  "requestId": "a7f00000-0000-4000-8000-000000000001",
+  "index": 0,
+  "size": 10,
+  "totalCount": 0,
+  "responseCount": 0,
+  "items": []
+}
+```
+
+- `totalCount`: Total number of matching results across all pages.
+- `responseCount`: Number of items returned in the current response.
+
+A page beyond the last result returns HTTP 200 with an empty items array.
+
+Invalid pagination parameters return HTTP 400.
 
 ### List Scenarios
 
@@ -336,24 +392,97 @@ Returns all scenario metadata:
 
 `GET /api/v1/scenarios/{scenarioId}/events`
 
-Returns event UUIDs in scenario order, together with their zero-based event indexes. \
-Supports pagination.
+Returns original event identifiers in scenario order using the standard pagination contract.
+
+Each item contains:
+
+```json
+{
+  "eventId": "a7f00000-0000-4000-8000-000000000003",
+  "eventIndex": 2
+}
+```
 
 ### Get Event
 
 `GET /api/v1/scenarios/{scenarioId}/events/{eventId}`
 
-Returns the complete original event JSON stored in PostgreSQL. \
-The scenario UUID identifies the dataset to search.
+Returns the complete and unchanged original event JSON stored in PostgreSQL. \
+The scenario UUID identifies the scenario and its associated dataset. \
+The response body contains only the original event payload. \
+The request ID is returned separately in the `X-Request-Id` HTTP response header. \
+An unknown scenario or event returns HTTP 404.
+
+### Get Settings
+
+`GET /api/v1/settings`
+
+Returns all current runtime settings.
+
+Response:
+
+```json
+{
+  "requestId": "a7f00000-0000-4000-8000-000000000001",
+  "publisher": {
+    "enable": false
+  }
+}
+```
+
+The MVP returns all runtime settings without filtering.
+
+### Enable or Disable Publication
+
+`POST /api/v1/settings/publisher/enable`
+
+Request body:
+
+```json
+{
+  "enable": false
+}
+```
+
+The `enable` field is a required boolean.
+
+Generator starts with publication disabled.
+
+| Operation | Behavior |
+| --- | --- |
+| Enable | Allow new publication requests. |
+| Enable when already enabled | Return success without changing the active publication. |
+| Disable while idle | Prevent new publication requests. |
+| Disable while publishing | Finish the current event and terminate the remaining publication. |
+| Disable when already disabled | Return success without additional side effects. |
+
+Disabling prevents Generator from starting the publication of additional events.
+
+The disable request returns HTTP 200 only after the active publication has terminated.
+
+Concurrent enable and disable requests are serialized.
+
+The MVP does not support resuming terminated publications.
+Enabling publication again does not resume or automatically start a publication.
+
+A new publication request starts from the first event of its scenario.
+
+Successful requests return HTTP 200 with an empty response body.
+
+The request ID is returned in the `X-Request-Id` HTTP response header.
+
+Use `GET /api/v1/settings` to retrieve the current settings.
 
 ### Publish Scenario
 
 `POST /api/v1/scenarios/{scenarioId}/publish`
 
 Publishes every event belonging to the scenario. \
+Publication must be enabled before invoking this API. \
+Publication requests received while publication is disabled return HTTP 409 Conflict. \
 The request optionally specifies `eventsPerSecond`. \
 The default publication rate is one event per second. The value must remain within configured minimum and maximum limits. \
-The MVP does not support publishing only part of a scenario.
+The MVP does not support requesting publication of only part of a scenario.
 
 ### Publication Response
 
@@ -365,12 +494,17 @@ A successful response contains:
 |---|---|
 | `requestId` | UUID identifying this REST request |
 | `scenarioId` | UUID of the published scenario |
-| `status` | `COMPLETED` |
+| `status` | `COMPLETED` or `STOPPED` |
 | `publishedEventCount` | Number of successfully acknowledged events |
 | `comment` | Additional information |
 
 `COMPLETED` means Generator finished publishing to Kafka. \
 It does not mean Ingestor processed the events or MinIO persisted them. \
+
+`STOPPED` indicates that publication was terminated by an explicit disable request. \
+Both `COMPLETED` and `STOPPED` return HTTP 200. \
+The `publishedEventCount` contains the number of successfully acknowledged events. \
+A stopped publication is not considered a successfully completed scenario.
 
 ### Publication Failure
 
@@ -386,7 +520,8 @@ The failure response includes:
 - Standard error details.
 
 Events already acknowledged by Kafka are not rolled back. \
-The MVP does not implement automatic retries, cancellation, or recovery.
+The MVP does not implement automatic retries, pause and resume, or automatic recovery. \
+An active publication can be terminated through the publisher enable/disable API.
 
 ## 7. Kafka Publication
 
@@ -492,7 +627,7 @@ Configuration includes:
 
 - PostgreSQL connection settings.
 - Kafka bootstrap servers.
-- Kafka output topic.
+- Kafka output topic (MVP default: `stores.commerce.events`).
 - REST server port.
 - Registered scenario UUID list.
 - Scenario metadata directory.
@@ -545,59 +680,95 @@ Missing generated event data does not prevent startup. Such scenarios remain una
 
 Generator is validated through the external `commerce-etlav-tester` microservice.
 
-The initial end-to-end pipeline is:
+The first event-processing E2E test uses the following REST interactions:
 
 ```text
 Tester
   |
-  +--> Cleaner
-  |
-  +--> Generator --> Kafka --> Ingestor --> MinIO
-  |
   +--> Generator REST API
   |
-  +--> MinIO REST API
+  +--> Ingestor REST API
+  |
+  +--> InfraGate REST API
+          |
+          +--> Kafka
+          |
+          +--> MinIO
 ```
+
+Tester does not communicate directly with Kafka or MinIO.
+
+The authoritative test scenario is defined in the
+[Tester README](https://github.com/orbartal/commerce-etlav-tester/blob/main/README.md).
+
+Infrastructure operations are defined in the
+[InfraGate README](https://github.com/orbartal/commerce-etlav-infra-gateway/blob/main/README.md).
 
 ### Test Execution
 
 Tester coordinates the following operations:
 
-1. Explicitly invoke Cleaner to remove transient pipeline data.
-2. Use Cleaner validation APIs to confirm the required services are clean.
-3. Select a ready Generator scenario.
-4. Trigger synchronous scenario publication.
-5. Wait for the expected events to become available in MinIO.
-6. Retrieve expected event information using Generator REST APIs.
-7. Compare persisted events against the original Generator events.
-8. Report the test result.
+1. Select a ready Generator scenario and obtain its dataset ID.
+2. Disable Generator publication.
+3. Disable Ingestor consumption if necessary and reset its operational data.
+4. Clean Kafka and the selected MinIO dataset through InfraGate.
+5. Verify that the test environment is clean.
+6. Enable Ingestor consumption.
+7. Enable Generator publication.
+8. Trigger synchronous Generator scenario publication.
+9. Verify publication status is `COMPLETED` and the acknowledged event count equals the expected scenario event count.
+10. Disable Generator publication.
+11. Wait five minutes for event processing.
+12. Disable Ingestor consumption and ensure data is stable.
+13. Prepare the InfraGate Kafka index and wait until its status is `READY`.
+14. Prepare the InfraGate MinIO index and wait until its status is `READY`.
+15. Retrieve expected event identifiers and original payloads from Generator.
+16. Validate Kafka and MinIO identifiers and payloads through InfraGate.
+17. Validate Ingestor processing results.
+18. Execute test teardown and preserve test data.
+19. Generate the final test report.
 
 ### Validation
 
 Tests verify:
 
-- Expected event count.
-- Event UUIDs and ordering.
-- Required event fields.
-- Event data consistency.
-- Business relationships.
-- Successful persistence to MinIO.
+- Expected logical event count.
+- Expected event identifiers.
+- Event sequence and Kafka record ordering.
+- Required event fields and business relationships.
+- Original event payload equality across Generator, Kafka, and MinIO.
+- Expected Kafka duplicate record counts.
+- MinIO object uniqueness.
+- Ingestor processing status, event identifiers, and counters.
 
-The comparison focuses on the original event data. \
-Kafka metadata and downstream processing metadata may differ between runs.
+Kafka may contain multiple records with the same event ID.
 
-### Cleaner Responsibilities
+MinIO stores one object per dataset ID and event ID pair.
 
-`commerce-etlav-cleaner` is a separate microservice. \
-It provides cleanup and validation APIs for individual pipeline services and data types, including Kafka, Ingestor, and MinIO. \
-Cleaner never deletes Generator's PostgreSQL scenarios or events. \
-Generator's source data persists across tests.
+Tester compares the original Generator event with the `payload` field returned by both InfraGate adapters.
+
+Kafka transport metadata and Ingestor processing metadata are excluded from original payload equality.
+
+### Cleanup Responsibilities
+
+Tester coordinates cleanup through the REST APIs of Ingestor and InfraGate. \
+InfraGate is responsible for Kafka and MinIO cleanup and inspection. \
+Ingestor is responsible for resetting its own in-memory event registry, counters, and timestamps. \
+Generator's persistent scenario data remains unchanged. \
+Automatic cleanup after test completion is not performed. \
+The next test performs cleanup during its setup phase.
 
 ### Failure Investigation
 
-If a test fails, Tester stops and reports the failure. \
+If a test fails, Tester stops the remaining normal test steps and executes best-effort teardown. \
+Tester disables Generator publication and Ingestor consumption during teardown. \
+A publication request timeout does not guarantee that Generator has stopped publishing. \
+Tester must confirm that publication has been disabled before performing infrastructure cleanup or preparation. \
+Any failure to disable publication must be recorded in the test report. \
+
+Teardown preserves available test data and diagnostic information. \
 **Cleanup must not run automatically after failure.** \
-The developer must be able to inspect Kafka, Ingestor, MinIO, and other relevant state before explicitly requesting cleanup. \
+The developer can inspect Kafka, Ingestor, MinIO, logs, and other relevant state before the next test. \
 The MVP supports one test at a time.
 
 ## 11. Development and Deployment
@@ -636,15 +807,20 @@ The Java application validates the database schema and registered scenarios at s
 
 ### Docker Compose
 
-The initial end-to-end environment will include:
+The initial event-processing E2E environment requires:
 
 - Generator
-- PostgreSQL
 - Kafka
 - Ingestor
 - MinIO
 - Tester
-- Cleaner
+- InfraGate
+- PostgreSQL for Generator, Tester, and InfraGate
+- Required infrastructure initialization
+
+The Docker Compose environment is managed by the CommerceETLAV Manager repository.
+
+This list describes the first event-processing subsystem, not the complete CommerceETLAV deployment.
 
 Scenario metadata and Python script directories are mounted into Generator. \
 PostgreSQL uses persistent storage that remains after docker restart. \ 
@@ -659,7 +835,10 @@ Possible future capabilities include:
 
 - Asynchronous publication tasks with task UUIDs.
 - Task status, progress, results, and logs.
-- Task cancellation and pause/resume.
+- Publication task cancellation, pause, and resume.
+- Multiple publishers associated with different Kafka topics.
+- Publication control for individual publishers or all publishers.
+- Extension of the publisher enable/disable API with additional control fields.
 - Polling APIs and push notifications using WebSocket or pub/sub.
 - Kafka retries and failure recovery.
 - Higher-throughput asynchronous publication.
@@ -673,6 +852,8 @@ Possible future capabilities include:
 - Authentication, authorization, and production security.
 - Shared Java exception libraries.
 - Database migrations using Flyway or Liquibase.
+- Filtering runtime settings by component, publisher, or publication task.
+- Runtime settings for individual publication tasks.
 
 These capabilities are outside the MVP unless explicitly introduced in a later iteration.
 
@@ -685,6 +866,6 @@ These capabilities are outside the MVP unless explicitly introduced in a later i
 
 ### Related Microservices
 
-- `commerce-etlav-ingestor` — Consumes Kafka events and persists raw data to MinIO.
-- `commerce-etlav-tester` — Coordinates and validates end-to-end tests.
-- `commerce-etlav-cleaner` — Cleans and validates transient pipeline state.
+- [Ingestor](https://github.com/orbartal/commerce-etlav-ingestor) — Consumes Kafka events and persists raw data to MinIO.
+- [Tester](https://github.com/orbartal/commerce-etlav-tester) — Coordinates and validates end-to-end tests.
+- [InfraGate](https://github.com/orbartal/commerce-etlav-infra-gateway) — Provides Kafka and MinIO cleanup and inspection APIs.
